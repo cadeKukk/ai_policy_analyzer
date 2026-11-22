@@ -16,7 +16,26 @@ python run_demo.py
 
 Open `http://localhost:5000/overview` or inspect `http://localhost:5000/api/results`. The script writes its fixtures into `data/raw` and `data/processed`, replacing files with the same names. Use a fresh clone if you already have collected data.
 
+### If port 5000 is taken (macOS)
+
+On a Mac with AirPlay Receiver switched on, macOS already listens on port 5000, and the demo stops with `Address already in use`. Either switch AirPlay Receiver off in System Settings, or write the sample data and start the app on another port:
+
+```sh
+python -c "import run_demo; run_demo.setup_sample_data()"
+flask --app frontend run --port 5050
+```
+
+Then open `http://localhost:5050/overview`. `python main.py --serve` uses port 5000 too.
+
 `start.sh` (macOS/Linux) and `start.bat` (Windows) do the same in one step: they create a `venv`, install `requirements.txt` into it and run the demo.
+
+### The other pages
+
+| Home (`/`) | Sources (`/sources`) |
+| --- | --- |
+| ![Home page: the project title, View Findings and Explore Sources buttons, and three feature cards](docs/screenshots/home.png) | ![Sources page: category filter buttons above cards for the listed US government sources, each with a link to the official site](docs/screenshots/sources.png) |
+
+Both were captured on 2026-11-22 from the same sample data, in headless Chrome at 1440x900. The Sources page lists every entry in `DATA_SOURCES`, including the ones with no scraper yet (see [Data sources](#data-sources)).
 
 ## How it works
 
@@ -88,7 +107,7 @@ Running `python main.py` with no flags is the same as `--all`. Each run also wri
 
 - `--analyze` (and so `--all` and a bare `python main.py`) stops with `ModuleNotFoundError: No module named 'analysis.visualization'`: [`analysis/__init__.py`](analysis/__init__.py) imports `generate_visualizations` from the analysis package, but it lives in [`frontend/visualization.py`](frontend/visualization.py).
 - `analyze_all_data()` runs network analysis before comparative analysis, so network analysis uses the similarity scores from the previous run (none on the first run).
-- The Analysis and Compare pages (`/analysis`, `/compare`) return a 500 error: their templates (`analysis.html`, `compare.html`) are not in `frontend/templates/`.
+- The Analysis and Compare pages (`/analysis`, `/compare`) return a 500 error: their templates (`analysis.html`, `compare.html`) are not in `frontend/templates/`. The "View Analysis" buttons on the Sources page link to `/compare`, so they fail the same way.
 
 ## Project structure
 
