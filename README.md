@@ -119,26 +119,44 @@ scrapers/                base scraper, source list and the two scrapers
 analysis/                text, comparative and network analysis
 frontend/                Flask app, templates and visualization data
 Manim GL Animations/     ManimGL scenes on AI policy (see below)
-docs/screenshots/        README images
+docs/                    README images: screenshots/ (web app), manim/ (scene previews)
 ```
 
 `data/` is created at runtime and is not committed.
 
 ### Manim GL Animations
 
-Seven [ManimGL](https://github.com/3b1b/manim) scenes, separate from the analyzer:
+Seven [ManimGL](https://github.com/3b1b/manim) scenes, separate from the analyzer.
 
-| File | Scene |
+![NationalAIInitiativeAct: the title "National AI Initiative Act of 2020" writes in, three goals appear as bullets (research and development advancement, ethics and governance framework, U.S. global competitiveness), and a yellow box highlights each in turn](docs/manim/national-ai-initiative-act.gif)
+
+| `AIGovernanceStructure` | `ModelsByCountryChart` |
 | --- | --- |
-| `nationalAI.py` | `NationalAIInitiativeAct` |
-| `AIact.py` | `AIGovernanceStructure` |
-| `AIadvance.py` | `AIInvestmentGraph` |
-| `AIset.py` | `AIResearchCenters` |
-| `AIper.py` | `ModelsByCountryChart` |
-| `eff.py` | `ComputationalPowerComparison` |
-| `ters.py` | `AISourcesScene` |
+| ![Government AI assessment structure: Federal Oversight above four offices, Regulatory Agencies above the FTC, FDA, DOJ, SEC and CFPB, and Assessment Frameworks above three framework types](docs/manim/ai-governance-structure.png) | ![Bar chart of notable machine learning models by country in 2023: United States 61, China 15, France 8, Germany 5, Canada 4](docs/manim/models-by-country.png) |
 
-With ManimGL installed, render one with `manimgl "Manim GL Animations/nationalAI.py" NationalAIInitiativeAct`.
+All three were rendered on 2026-12-11 with ManimGL 1.7.2 (Python 3.11, 1280x720). The text and figures are the scripts' own. The GIF is the whole 20-second scene at 800 px and 12 fps.
+
+| File | Scene | Length | Renders in ManimGL 1.7.2 |
+| --- | --- | --- | --- |
+| `nationalAI.py` | `NationalAIInitiativeAct` | 20 s | Yes |
+| `AIact.py` | `AIGovernanceStructure` | 32 s | Yes |
+| `AIadvance.py` | `AIInvestmentGraph` | 27 s | Yes; the "AI Advancement Score" label runs off the left edge and into the title |
+| `AIper.py` | `ModelsByCountryChart` | 14 s | Yes; the flag emoji under the country names don't draw (ManimGL logs "Unsupported element type") |
+| `eff.py` | `ComputationalPowerComparison` | 23 s | Yes; the ChatGPT line runs past the top of the chart |
+| `AIset.py` | `AIResearchCenters` | | No: stops at `Create`, a Manim Community name (ManimGL calls it `ShowCreation`), and `GrowFromLeft` after it |
+| `ters.py` | `AISourcesScene` | | No: needs `AISET.png`, which isn't in the repository |
+
+None of the scenes use `Tex`, so LaTeX isn't needed. With ManimGL installed, render one from the repository root:
+
+```sh
+manimgl "Manim GL Animations/nationalAI.py" NationalAIInitiativeAct -w -m
+```
+
+`-w` writes the video to `videos/NationalAIInitiativeAct.mp4` instead of opening a window, and `-m` renders at 720p. To remake the GIF from that video:
+
+```sh
+ffmpeg -i videos/NationalAIInitiativeAct.mp4 -vf "fps=12,scale=800:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=64:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle" docs/manim/national-ai-initiative-act.gif
+```
 
 ## Extending the application
 
