@@ -15,8 +15,8 @@ class NISTAIScraper(BaseScraper):
             source_name="NIST AI Risk Management Framework",
             base_url="https://www.nist.gov/itl/ai-risk-management-framework"
         )
-        self.rm_url = "https://www.nist.gov/itl/ai-risk-management-framework/ai-rmf-core"
-        self.playbook_url = "https://www.nist.gov/itl/ai-risk-management-framework/resources"
+        self.rm_url = "https://airc.nist.gov/airmf-resources/airmf/5-sec-core/"
+        self.playbook_url = "https://airc.nist.gov/airmf-resources/playbook/"
         
     def scrape(self):
         """Scrape NIST AI Risk Management Framework information."""
@@ -41,24 +41,19 @@ class NISTAIScraper(BaseScraper):
         # Save raw HTML
         self.save_raw_html(response.text, self.base_url)
         
-        # Extract main content
-        main_content = soup.select_one("#main-content")
-        
         overview = {}
         
         # Extract title
-        title_elem = main_content.select_one("h1")
+        title_elem = soup.select_one("h1")
         if title_elem:
-            overview["title"] = title_elem.get_text(strip=True)
+            overview["title"] = title_elem.get_text(" ", strip=True)
         
-        # Extract description
-        description_area = main_content.select_one(".grid-container")
-        if description_area:
-            description_paras = description_area.select("p")
-            overview["description"] = "\n\n".join([p.get_text(strip=True) for p in description_paras if p.get_text(strip=True)])
+        # Extract description (the paragraphs in the page's text blocks)
+        paras = [p.get_text(" ", strip=True) for p in soup.select(".text-long p")]
+        overview["description"] = "\n\n".join(p for p in paras if p)
         
         # Extract publication date if available
-        date_area = main_content.select_one(".display-date, .published-date")
+        date_area = soup.select_one(".display-date, .published-date")
         if date_area:
             overview["publication_date"] = date_area.get_text(strip=True)
             
@@ -80,62 +75,46 @@ class NISTAIScraper(BaseScraper):
             "subcategories": []
         }
         
-        # Extract main content
-        main_content = soup.select_one("#main-content")
+        def split_label(cell):
+            """Split "Govern 1.1: Legal and..." into its label and description."""
+            label, _, description = " ".join(cell.get_text().split()).partition(":")
+            return label.strip(), description.strip()
         
-        # Look for framework functions (main pillars)
-        function_sections = main_content.select(".usa-accordion__heading, h2, h3")
-        current_function = None
-        current_category = None
-        
-        for section in function_sections:
-            text = section.get_text(strip=True)
+        # One heading per function ("5.1 Govern"), then a table of its categories
+        for table in soup.select("table.rmf-table"):
+            heading = table.find_previous("h2")
+            function = heading.get_text(" ", strip=True).split()[-1]
+            intro = heading.find_next("p")
+            description = " ".join(intro.get_text().split())
+            if description.endswith(":"):
+                # The sentence carries on as a list
+                items = intro.find_next("ul").select("li")
+                description += " " + " ".join(" ".join(i.get_text().split()) for i in items)
+            framework["functions"].append({
+                "name": function,
+                "description": description
+            })
             
-            # Check if this is a function heading (main pillar)
-            if re.search(r'(govern|map|measure|manage)', text, re.IGNORECASE):
-                current_function = {
-                    "name": text,
-                    "description": ""
-                }
-                
-                # Look for description paragraph
-                next_elem = section.find_next("p")
-                if next_elem:
-                    current_function["description"] = next_elem.get_text(strip=True)
-                
-                framework["functions"].append(current_function)
-                current_category = None
-                
-            # Check if this is a category heading
-            elif current_function and re.search(r'(context|risk|monitor|governance)', text, re.IGNORECASE):
-                current_category = {
-                    "function": current_function["name"],
-                    "name": text,
-                    "description": ""
-                }
-                
-                # Look for description paragraph
-                next_elem = section.find_next("p")
-                if next_elem:
-                    current_category["description"] = next_elem.get_text(strip=True)
-                
-                framework["categories"].append(current_category)
-                
-            # Check if this is a subcategory heading
-            elif current_category and section.name == "h3":
-                subcategory = {
-                    "function": current_function["name"],
-                    "category": current_category["name"],
-                    "name": text,
-                    "description": ""
-                }
-                
-                # Look for description paragraph
-                next_elem = section.find_next("p")
-                if next_elem:
-                    subcategory["description"] = next_elem.get_text(strip=True)
-                
-                framework["subcategories"].append(subcategory)
+            category = None
+            for cell in table.select("th[scope=rowgroup], th[scope=row]"):
+                name, description = split_label(cell)
+                if cell["scope"] == "rowgroup":
+                    category = name
+                    framework["categories"].append({
+                        "function": function,
+                        "name": name,
+                        "description": description
+                    })
+                else:
+                    framework["subcategories"].append({
+                        "function": function,
+                        "category": category,
+                        "name": name,
+                        "description": description
+                    })
+        
+        if not framework["functions"]:
+            raise ValueError(f"No framework tables found on {self.rm_url}")
         
         return framework
     
@@ -158,10 +137,10 @@ class NISTAIScraper(BaseScraper):
         links = main_content.select("a")
         for link in links:
             href = link.get('href', '')
-            text = link.get_text(strip=True)
+            text = " ".join(link.get_text().split())
             
-            # Skip empty or navigation links
-            if not href or not text or re.search(r'(#|javascript:|mailto:|tel:)', href) or len(text) < 5:
+            # Skip empty, same-page or contact links
+            if not href or not text or re.search(r'^(#|javascript:|mailto:|tel:)', href) or len(text) < 3:
                 continue
                 
             # Make sure URL is absolute
@@ -213,7 +192,7 @@ class NISTAIScraper(BaseScraper):
                 news_item["date"] = date_elem.get_text(strip=True)
             
             # Extract description
-            desc_elem = item.select_one("p, .description, .summary")
+            desc_elem = item.select_one("p, .description, .summary, .text-with-summary")
             if desc_elem:
                 news_item["description"] = desc_elem.get_text(strip=True)
             
@@ -232,4 +211,4 @@ class NISTAIScraper(BaseScraper):
 def run_scraper():
     """Run the NIST AI RMF scraper."""
     scraper = NISTAIScraper()
-    return scraper.run_scraper() 
+    return scraper.run_scraper()

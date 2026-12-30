@@ -50,7 +50,7 @@ def run_all_scrapers(max_workers=5):
 
 # Define the list of data sources
 DATA_SOURCES = [
-    {"id": "naiia", "name": "National Artificial Intelligence Initiative Act", "url": "https://www.ai.gov/naiia/"},
+    {"id": "naiia", "name": "National Artificial Intelligence Initiative Act", "url": "https://www.govinfo.gov/content/pkg/PLAW-116publ283/html/PLAW-116publ283.htm"},
     {"id": "naiio", "name": "National Artificial Intelligence Initiative Office", "url": "https://www.ai.gov/"},
     {"id": "nairrtf", "name": "National AI Research Resource Task Force", "url": "https://www.ai.gov/nairrtf/"},
     {"id": "nitrd", "name": "Networking & Information Technology Research & Development", "url": "https://www.nitrd.gov/"},
