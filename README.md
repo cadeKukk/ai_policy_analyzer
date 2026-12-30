@@ -122,7 +122,6 @@ Running `python main.py` with no flags is the same as `--all`. Each run also wri
 - `--analyze` (and so `--all` and a bare `python main.py`) stops with `ModuleNotFoundError: No module named 'analysis.visualization'`: [`analysis/__init__.py`](analysis/__init__.py) imports `generate_visualizations` from the analysis package, but it lives in [`frontend/visualization.py`](frontend/visualization.py).
 - `analyze_all_data()` runs network analysis before comparative analysis, so network analysis uses the similarity scores from the previous run (none on the first run).
 - The Analysis and Compare pages (`/analysis`, `/compare`) return a 500 error: their templates (`analysis.html`, `compare.html`) are not in `frontend/templates/`. The "View Analysis" buttons on the Sources page link to `/compare`, so they fail the same way.
-- `--scrape` saves no usable data, because the pages it reads have moved (checked 2026-12-30). The NAIIA scraper is redirected to si.gov and stops with an `AttributeError`; the NIST scraper stops on a 404 for the framework core page. `main.py` still ends with "Data scraping completed", so look for `ERROR` lines above it. The demo doesn't scrape and isn't affected. [Pull request #2](https://github.com/cadeKukk/ai_policy_analyzer/pull/2) moves both scrapers to pages that work.
 
 ## Project structure
 
