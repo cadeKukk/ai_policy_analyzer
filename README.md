@@ -56,12 +56,12 @@ flowchart LR
 
 ## Data sources
 
-[`scrapers/__init__.py`](scrapers/__init__.py) lists 14 sources in `DATA_SOURCES`, and the `/sources` page shows all of them. Two have scrapers so far, and neither completes at the moment (see [Known issues](#known-issues)):
+[`scrapers/__init__.py`](scrapers/__init__.py) lists 14 sources in `DATA_SOURCES`, and the `/sources` page shows all of them. Two have scrapers so far:
 
 | Scraper | Pages it fetches |
 | --- | --- |
-| [`naiia_scraper.py`](scrapers/naiia_scraper.py) | ai.gov's NAIIA page: overview, sections, key provisions and related resources |
-| [`nist_ai_scraper.py`](scrapers/nist_ai_scraper.py) | NIST's AI Risk Management Framework pages: overview, core framework, resources and news |
+| [`naiia_scraper.py`](scrapers/naiia_scraper.py) | The Act's enacted text on govinfo.gov (Division E of Public Law 116-283): its 14 sections, the sentences that direct someone to set something up, and the enactment date |
+| [`nist_ai_scraper.py`](scrapers/nist_ai_scraper.py) | NIST's AI Risk Management Framework: overview and news from nist.gov, and the core framework (4 functions, 19 categories, 72 subcategories) and playbook links from airc.nist.gov |
 
 The others (NAIIO, NAIRR Task Force, NITRD, NSF AI Institutes, DOE AITO, OSTP, OECD.AI, GPAI, UNESCO, the EU AI Act, WEF and Stanford HAI) are listed but not scraped. Any module in `scrapers/` whose name ends in `_scraper` and that defines `run_scraper()` is picked up automatically and run in parallel.
 
@@ -71,13 +71,13 @@ Some of the listed addresses have moved since the list was written. Checked on 2
 
 | Listed address | What it opens |
 | --- | --- |
-| `ai.gov`, `ai.gov/naiia`, `ai.gov/nairrtf` (NAIIO, NAIIA, NAIRR Task Force) | All three redirect to the si.gov home page |
+| `ai.gov`, `ai.gov/nairrtf` (NAIIO, NAIRR Task Force) | Both redirect to the si.gov home page |
 | `energy.gov/ai/artificial-intelligence-technology-office` (DOE AITO) | Page not found (404) |
 | `gpai.ai` (GPAI) | Redirects to OECD.AI |
 | `beta.nsf.gov/...`, `en.unesco.org/...` (NSF AI Institutes, UNESCO) | Redirect to the matching pages on nsf.gov and unesco.org |
 | `weforum.org/...` (WEF) | Refused the script's request (403), so not checked |
 
-The other six open at the listed address. The text of the Act itself is Division E of [Public Law 116-283](https://www.govinfo.gov/content/pkg/PLAW-116publ283/html/PLAW-116publ283.htm), sections 5001 to 5501.
+The other seven open at the listed address.
 
 ## What the analysis does
 
@@ -119,7 +119,6 @@ Running `python main.py` with no flags is the same as `--all`. Each run also wri
 
 ## Known issues
 
-- `--scrape` saves no usable data, because the pages it reads have moved (checked 2026-12-30). The NAIIA scraper is redirected to si.gov and stops with an `AttributeError`; the NIST scraper stops on a 404 for the framework core page. `main.py` still ends with "Data scraping completed", so look for `ERROR` lines above it. The demo doesn't scrape and isn't affected. [Pull request #2](https://github.com/cadeKukk/ai_policy_analyzer/pull/2) moves both scrapers to pages that work.
 - `--analyze` (and so `--all` and a bare `python main.py`) stops with `ModuleNotFoundError: No module named 'analysis.visualization'`: [`analysis/__init__.py`](analysis/__init__.py) imports `generate_visualizations` from the analysis package, but it lives in [`frontend/visualization.py`](frontend/visualization.py).
 - `analyze_all_data()` runs network analysis before comparative analysis, so network analysis uses the similarity scores from the previous run (none on the first run).
 - The Analysis and Compare pages (`/analysis`, `/compare`) return a 500 error: their templates (`analysis.html`, `compare.html`) are not in `frontend/templates/`. The "View Analysis" buttons on the Sources page link to `/compare`, so they fail the same way.

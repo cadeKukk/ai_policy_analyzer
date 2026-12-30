@@ -1,150 +1,102 @@
+import html
 import logging
 import re
-from urllib.parse import urljoin
 
 from .base_scraper import BaseScraper
 
 logger = logging.getLogger(__name__)
 
 class NAIIAScraper(BaseScraper):
-    """Scraper for the National Artificial Intelligence Initiative Act."""
+    """Scraper for the National Artificial Intelligence Initiative Act.
+
+    The Act is Division E of Public Law 116-283, so this reads the enacted text
+    from govinfo.gov. (ai.gov/naiia, the page used before, no longer exists.)
+    """
     
     def __init__(self):
         super().__init__(
             source_id="naiia",
             source_name="National Artificial Intelligence Initiative Act",
-            base_url="https://www.ai.gov/naiia/"
+            base_url="https://www.govinfo.gov/content/pkg/PLAW-116publ283/html/PLAW-116publ283.htm"
         )
-        self.text_url = "https://www.congress.gov/116/plaws/publ283/PLAW-116publ283.pdf"
-        self.summary_url = "https://www.ai.gov/wp-content/uploads/2021/05/National-AI-Initiative-Act-of-2020-Explainer.pdf"
+        self.pdf_url = "https://www.congress.gov/116/plaws/publ283/PLAW-116publ283.pdf"
         
     def scrape(self):
-        """Scrape NAIIA information from multiple sources."""
+        """Scrape the Act's text and split it into sections."""
+        page = self.fetch_url(self.base_url).text
+        division = self.extract_division(page)
+        self.save_raw_html(f"<pre>{html.escape(division)}</pre>", self.base_url)
+        
+        sections = self.parse_sections(division)
         results = {
-            "overview": self.scrape_overview(),
-            "sections": self.scrape_sections(),
-            "key_provisions": self.scrape_key_provisions(),
-            "related_resources": self.scrape_related_resources()
+            "overview": self.build_overview(page, sections),
+            "sections": sections,
+            "key_provisions": self.find_key_provisions(sections),
+            "related_resources": [
+                {"title": "Public Law 116-283, full text", "url": self.base_url},
+                {"title": "Public Law 116-283, PDF", "url": self.pdf_url}
+            ]
         }
         
         # Save the combined results
         self.save_data(results, "naiia_combined.json")
         return results
     
-    def scrape_overview(self):
-        """Scrape the overview information from the main page."""
-        logger.info("Scraping NAIIA overview")
+    def extract_division(self, page):
+        """Return the plain text of Division E, without margin notes or page marks."""
+        text = html.unescape(page)
+        text = re.sub(r'<<NOTE:.*?>>\s*', '', text, flags=re.DOTALL)
+        text = re.sub(r'\n*\[\[Page [^\]]*\]\]\n*', '\n', text)
+        # Rejoin words hyphenated across lines, and use plain quotation marks
+        text = re.sub(r'(?<=\w)-\n\s*(?=\w)', '-', text)
+        text = text.replace("``", '"').replace("''", '"')
         
-        response = self.fetch_url(self.base_url)
-        soup = self.parse_html(response.text)
-        
-        # Save raw HTML
-        self.save_raw_html(response.text, self.base_url)
-        
-        # Extract main content
-        main_content = soup.select_one("main.site-main")
-        if not main_content:
-            main_content = soup.select_one(".entry-content")
-        
-        overview = {}
-        
-        # Extract title
-        title_elem = main_content.select_one("h1") or main_content.select_one("h2")
-        if title_elem:
-            overview["title"] = title_elem.get_text(strip=True)
-        
-        # Extract description
-        description_paras = main_content.select("p")[:3]  # First few paragraphs usually contain overview
-        overview["description"] = "\n\n".join([p.get_text(strip=True) for p in description_paras if p.get_text(strip=True)])
-        
-        # Extract enactment date if available
-        date_match = re.search(r'enacted\s+on\s+(\w+\s+\d+,\s+\d{4})', overview["description"], re.IGNORECASE)
-        if date_match:
-            overview["enactment_date"] = date_match.group(1)
-            
-        return overview
+        # The table of contents names the division too; its text starts at "SEC. 5001."
+        match = re.search(r'^SEC\. 5001\..*?(?=^ *DIVISION F--)', text, re.DOTALL | re.MULTILINE)
+        if not match:
+            raise ValueError(f"Division E not found in {self.base_url}")
+        return match.group(0)
     
-    def scrape_sections(self):
-        """Scrape the sections of the NAIIA."""
-        logger.info("Scraping NAIIA sections")
-        
-        response = self.fetch_url(self.base_url)
-        soup = self.parse_html(response.text)
-        
+    def parse_sections(self, division):
+        """Split the division into its sections."""
         sections = []
-        
-        # Look for section headings
-        section_headings = soup.select("h2, h3")
-        for heading in section_headings:
-            section_text = heading.get_text(strip=True)
-            if re.search(r'section|title|subtitle', section_text, re.IGNORECASE):
-                section_content = []
-                next_elem = heading.next_sibling
-                while next_elem and next_elem.name not in ['h2', 'h3']:
-                    if next_elem.name == 'p':
-                        section_content.append(next_elem.get_text(strip=True))
-                    next_elem = next_elem.next_sibling
-                
-                sections.append({
-                    "title": section_text,
-                    "content": "\n".join(section_content)
-                })
-        
+        for block in re.split(r'^(?=SEC\. 5\d{3}\.)', division, flags=re.MULTILINE):
+            if not block.strip():
+                continue
+            # A title's heading and contents list follow the last section before it
+            block = re.split(r'^ *TITLE L[IVX]*--', block, flags=re.MULTILINE)[0]
+            heading, _, body = block.partition("\n\n")
+            sections.append({
+                "title": re.sub(r'\s+', ' ', heading).strip(),
+                "content": re.sub(r'\s+', ' ', body).strip()
+            })
         return sections
     
-    def scrape_key_provisions(self):
-        """Scrape key provisions of the NAIIA."""
-        logger.info("Scraping NAIIA key provisions")
+    def build_overview(self, page, sections):
+        """Describe the Act using its own statement of purposes (section 5101(a))."""
+        overview = {"title": "National Artificial Intelligence Initiative Act of 2020"}
         
-        response = self.fetch_url(self.base_url)
-        soup = self.parse_html(response.text)
+        for section in sections:
+            if section["title"].startswith("SEC. 5101."):
+                overview["description"] = section["content"].split(" (b) ")[0]
         
-        provisions = []
+        date_match = re.search(r'Approved (\w+ \d+, \d{4})\.', page)
+        if date_match:
+            overview["enactment_date"] = date_match.group(1)
         
-        # Look for lists which often contain key provisions
-        lists = soup.select("ul, ol")
-        for list_elem in lists:
-            list_items = list_elem.select("li")
-            
-            # Check if this list might contain provisions
-            for item in list_items:
-                item_text = item.get_text(strip=True)
-                if re.search(r'establish|create|develop|implement|require', item_text, re.IGNORECASE):
-                    provisions.append(item_text)
-        
-        return provisions
+        return overview
     
-    def scrape_related_resources(self):
-        """Scrape related resources linked from the NAIIA page."""
-        logger.info("Scraping NAIIA related resources")
-        
-        response = self.fetch_url(self.base_url)
-        soup = self.parse_html(response.text)
-        
-        resources = []
-        
-        # Find all links that might be resources
-        links = soup.select("a")
-        for link in links:
-            href = link.get('href', '')
-            text = link.get_text(strip=True)
-            
-            # Skip empty or navigation links
-            if not href or not text or re.search(r'(#|javascript:|mailto:|tel:)', href) or len(text) < 5:
-                continue
-                
-            # Make sure URL is absolute
-            if not href.startswith(('http://', 'https://')):
-                href = urljoin(self.base_url, href)
-                
-            resources.append({
-                "title": text,
-                "url": href
-            })
-            
-        return resources
+    def find_key_provisions(self, sections):
+        """Pick out the sentences that direct someone to set up or do something."""
+        pattern = re.compile(r'\bshall (?:establish|create|develop|implement|carry out|support)\b')
+        provisions = []
+        for section in sections:
+            for sentence in re.split(r'(?<=[.;])\s+(?=\(|[A-Z])', section["content"]):
+                if pattern.search(sentence):
+                    provisions.append(sentence)
+        return provisions
 
 def run_scraper():
     """Run the NAIIA scraper."""
     scraper = NAIIAScraper()
-    return scraper.run_scraper() 
+    return scraper.run_scraper()
